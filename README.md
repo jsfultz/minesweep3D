@@ -18,6 +18,10 @@ Clone this repository and open `index.html` in a modern browser. No build step o
 
 Each clue counts mines in its surrounding neighborhood (up to 26 cells, including diagonals). The first reveal and its neighbors are safe. Zero-count regions flood-clear automatically. Revealed numbered cells become translucent spheres at 40% of the original cube width. Reveal all 115 safe cells to win.
 
+## Sensor plexus
+
+Each revealed numbered sensor connects to its uncleared neighbors with thin cyan lines. Flagged endpoints use gold lines. Hover focus isolates the selected sensor and brightens its edges. Connections disappear as endpoints are cleared; newly revealed numbered sensors generate their own edges. Layer view shows only connections within the selected layer.
+
 ## Hosting
 
 For GitHub Pages, select Settings → Pages → Deploy from a branch, then choose `main` and `/ (root)`.
