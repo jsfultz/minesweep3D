@@ -12,7 +12,7 @@ const adjacency=Array.from({length:TOTAL},(_,i)=>{
   return out;
 });
 const neighbors=c=>adjacency[c.i].map(i=>cells[i]);
-const marked=c=>c.flag||c.confirmed;
+const marked=c=>c.flag;
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
@@ -49,10 +49,9 @@ function recompute(){
   if(!started||over&&!won){analysis=null;return}
   // Only visible clue numbers and public geometry enter the deduction engine.
   analysis=solveMines(cells.map(c=>c.open?c.n:null),adjacency,M);
-  for(const c of cells)c.confirmed=!!(hintsEnabled&&!c.open&&analysis?.proven.get(c.i)===1);
 }
 function reset(){
-  cells=Array.from({length:TOTAL},(_,i)=>({i,x:i%N,y:Math.floor(i/N)%N,z:Math.floor(i/(N*N)),mine:false,open:false,flag:false,confirmed:false,n:0}));
+  cells=Array.from({length:TOTAL},(_,i)=>({i,x:i%N,y:Math.floor(i/N)%N,z:Math.floor(i/(N*N)),mine:false,open:false,flag:false,n:0}));
   started=over=won=false;analysis=null;layer=-1;$('layer').value='-1';
   setMode('dig');clearFocus(true);update();draw();
 }
@@ -71,21 +70,21 @@ function reveal(c){
   }
   if(cells.filter(v=>v.open&&!v.mine).length===TOTAL-M){
     over=won=true;
-    if(!hintsEnabled)cells.forEach(v=>{if(v.mine)v.flag=true});
+    cells.forEach(v=>{if(v.mine)v.flag=true});
   }
   recompute();
 }
 function action(i,flag){
   if(i<0||over)return;
   const c=cells[i];
-  if(flag){if(!c.open&&!c.confirmed)c.flag=!c.flag}
+  if(flag){if(!c.open)c.flag=!c.flag}
   else reveal(c);
   if(over)clearFocus(true);
   update();draw();
 }
 function update(){
-  const count=cells.filter(marked).length,confirmed=cells.filter(c=>c.confirmed).length;
-  $('stats').textContent='Mines left: '+(M-count)+'   |   Cleared: '+cells.filter(v=>v.open&&!v.mine).length+'/'+(TOTAL-M)+(hintsEnabled?'   |   Confirmed: '+confirmed:'')+'   |   Board: 5³';
+  const count=cells.filter(marked).length;
+  $('stats').textContent='Mines left: '+(M-count)+'   |   Cleared: '+cells.filter(v=>v.open&&!v.mine).length+'/'+(TOTAL-M)+'   |   Board: 5³';
   $('status').textContent=won?'Victory! All safe cells cleared.':over?'Mine hit! Start a new game.':started?'Find the remaining safe cells.':'Select any block to begin';
   $('status').style.color=over&&!won?'#fca5a5':'';
 }
@@ -143,15 +142,15 @@ function plexus(sum){
       for(let i=0;i<steps;i++){
         const t=i/steps,u=(i+1)/steps;
         const p=a.map((x,k)=>x+(b[k]-x)*t),q=a.map((x,k)=>x+(b[k]-x)*u);
-        edges.push({kind:'edge',p,q,z:(p[2]+q[2])/2,flag:v.flag,confirmed:v.confirmed,strength,unfocused});
+        edges.push({kind:'edge',p,q,z:(p[2]+q[2])/2,flag:v.flag,strength,unfocused});
       }
     }
   }
   return edges;
 }
 function drawEdge(e){
-  const base=e.confirmed?'#6ee7b7':e.flag?'#fde08a':'#60c9dd';
-  ctx.globalAlpha=clamp(((e.confirmed||e.flag) ? .42 : .25)*e.unfocused+.95*e.strength,0,1);
+  const base=e.flag?'#fde08a':'#60c9dd';
+  ctx.globalAlpha=clamp((e.flag ? .42 : .25)*e.unfocused+.95*e.strength,0,1);
   ctx.beginPath();ctx.moveTo(e.p[0],e.p[1]);ctx.lineTo(e.q[0],e.q[1]);ctx.strokeStyle=base;
   ctx.lineWidth=.8+e.strength;ctx.lineCap='round';ctx.stroke();ctx.lineCap='butt';ctx.globalAlpha=1;
 }
@@ -162,7 +161,7 @@ function draw(){
   ctx.clearRect(0,0,W,H);faces=geometry();drawn=[];
   const clue=focus>=0?cells[focus]:null;
   const adj=clue?neighbors(clue):[];
-  $('detail').textContent=clue?clue.n+' adjacent mines · '+adj.filter(c=>!c.open&&!marked(c)).length+' unmarked · '+adj.filter(c=>c.confirmed).length+' confirmed':over?'':focusEnabled?'Hover over a sensor to isolate its network.':'Focus mode is off.';
+  $('detail').textContent=clue?clue.n+' adjacent mines · '+adj.filter(c=>!c.open&&!marked(c)).length+' unmarked':over?'':focusEnabled?'Hover over a sensor to isolate its network.':'Focus mode is off.';
   const scene=faces.concat(plexus(sum)).sort((a,b)=>a.z-b.z);
   for(const f of scene){
     if(f.kind==='edge'){drawEdge(f);continue}
@@ -177,7 +176,7 @@ function draw(){
     ctx.globalAlpha=1-(marked(c) ? .20 : .87)*unrelated;
     ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
     const shade=.76+.24*n[1]+.12*n[2];
-    let base=over&&!won&&c.mine?[180,48,62]:c.confirmed?[42,137,110]:c.flag?[190,140,50]:c.i===hover?[86,190,183]:[76,132,151];
+    let base=over&&!won&&c.mine?[180,48,62]:c.flag?[190,140,50]:c.i===hover?[86,190,183]:[76,132,151];
     if(!marked(c)&&!(over&&!won&&c.mine))base=mix(base,[45,186,166],neighbor);
     ctx.fillStyle='rgb('+base.map(v=>clamp(Math.round(v*shade),0,255)).join(',')+')';ctx.fill();
     const stroke=mix([24,46,59],[153,246,228],neighbor);
@@ -185,8 +184,8 @@ function draw(){
     if((marked(c)||over&&!won&&c.mine)&&n[2]>.35){
       const x=poly.reduce((s,p)=>s+p[0],0)/4,y=poly.reduce((s,p)=>s+p[1],0)/4;
       ctx.font='bold '+Math.max(11,scale*.39)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillStyle=c.confirmed?'#bbf7d0':c.flag?'#fde68a':'#fff';
-      ctx.fillText(over&&!won&&c.mine?'✹':c.confirmed?'✓':'⚑',x,y);
+      ctx.fillStyle=c.flag?'#fde68a':'#fff';
+      ctx.fillText(over&&!won&&c.mine?'✹':'⚑',x,y);
     }
     ctx.globalAlpha=1;
   }
@@ -207,8 +206,8 @@ function showTip(c,x,y){
   $('tip-coord').textContent='Block '+[c.x+1,c.y+1,c.z+1].join(' · ');
   $('tip-prob').textContent=!started?'First reveal is safe':p===undefined?'Probability unavailable':proof===1?'100%':proof===0?'0%':p<.005?'<1%':p>.995?'>99%':Math.round(p*100)+'%';
   $('tip-prob').style.color=proof===1?'#6ee7b7':proof===0?'#b3e9e7':'#e0f2fe';
-  $('tip-label').textContent=!started?'Mines are placed after your first reveal.':proof===1?'Confirmed mine':proof===0?'Proven safe':p===undefined?'':analysis.exact?'Mine probability · exact':'Mine probability · estimate';
-  $('tip-sensors').textContent=started?connected+' connected sensor'+(connected===1?'':'s')+(c.flag&&!c.confirmed?' · manual flag':''):'';
+  $('tip-label').textContent=!started?'Mines are placed after your first reveal.':proof===1?'Mine probability · certain':proof===0?'Proven safe':p===undefined?'':analysis.exact?'Mine probability · exact':'Mine probability · estimate';
+  $('tip-sensors').textContent=started?connected+' connected sensor'+(connected===1?'':'s')+(c.flag?' · manual flag':''):'';
   tip.hidden=false;
   const w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=clamp(x+15,4,Math.max(4,W-w-4))+'px';tip.style.top=clamp(y+15,4,Math.max(4,H-h-4))+'px';
@@ -246,7 +245,7 @@ $('dig').onclick=()=>setMode('dig');$('flag').onclick=()=>setMode('flag');$('new
 $('focus').classList.add('active');$('focus').onclick=()=>{focusEnabled=!focusEnabled;clearFocus();$('focus').classList.toggle('active',focusEnabled);$('focus').textContent=focusEnabled?'Focus on':'Focus off';$('focus').setAttribute('aria-pressed',String(focusEnabled));draw()};
 $('hints').classList.add('active');$('hints').onclick=()=>{
   hintsEnabled=!hintsEnabled;hideTip();
-  if(!hintsEnabled)cells.forEach(c=>c.confirmed=false);else if(!over||won)recompute();
+  if(hintsEnabled&&(!over||won))recompute();
   $('hints').classList.toggle('active',hintsEnabled);$('hints').textContent=hintsEnabled?'Hints on':'Hints off';$('hints').setAttribute('aria-pressed',String(hintsEnabled));update();draw();
 };
 function turn(a,b){yaw+=a;pitch+=b;clearFocus(true);draw()}
