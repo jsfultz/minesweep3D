@@ -46,9 +46,12 @@ function queueFocus(target){
   hoverTimer=setTimeout(()=>{const next=pending;cancelPending();if(hover===next&&!down&&focusEnabled&&!over)setFocus(next)},reducedMotion.matches?0:100);
 }
 
+let clusterFilter=-1,clusterMembers=new Set(),clusterSensors=new Set(),clusterFade=0,clusterFrom=0,clusterStart=0,clusterAnimating=false;
+function rebuildClusters(){clusterMembers=new Set();clusterSensors=new Set();if(clusterFilter<0)return;for(const c of cells){if(!c.open||c.mine||!c.n||!(clusterFilter===8?c.n>=8:c.n===clusterFilter))continue;clusterSensors.add(c.i);for(const j of adjacency[c.i])if(!cells[j].open)clusterMembers.add(j)}}
+function setCluster(value){if(value>=0){clusterFilter=value;rebuildClusters()}else clusterFilter=-1;clusterFrom=clusterFade;clusterStart=performance.now();clusterAnimating=true;clearFocus(true);draw()}
 function reset(){
   cells=Array.from({length:TOTAL},(_,i)=>({i,x:i%N,y:Math.floor(i/N)%N,z:Math.floor(i/(N*N)),mine:false,open:false,flag:false,n:0}));
-  started=over=won=false;layer=-1;invalidateScene();refreshHeat();$('layer').value='-1';
+  started=over=won=false;layer=-1;clusterFilter=-1;clusterFade=0;clusterAnimating=false;$('cluster').value='-1';rebuildClusters();invalidateScene();refreshHeat();$('layer').value='-1';
   setMode('dig');clearFocus(true);update();draw();
 }
 function seed(c){
@@ -74,7 +77,7 @@ function action(i,flag){
   if(i<0||over)return;
   const c=cells[i];
   if(flag){if(c.open)return;c.flag=!c.flag}
-  else {if(c.open||c.flag)return;reveal(c);invalidateScene();refreshHeat()}
+  else {if(c.open||c.flag)return;reveal(c);rebuildClusters();invalidateScene();refreshHeat()}
   if(over)clearFocus(true);
   update();draw();
 }
@@ -154,7 +157,7 @@ function getScene(){
 function drawEdge(e,sum){
   const strength=weights[e.source],unfocused=1-sum,flag=cells[e.target].flag;
   if(unfocused+strength<.005)return;
-  ctx.globalAlpha=clamp((flag?.42:.21)*unfocused+.95*strength,0,1);
+  ctx.globalAlpha=clamp((flag?.42:.21)*unfocused+.95*strength,0,1)*(clusterSensors.has(e.source)?1:1-clusterFade);if(ctx.globalAlpha<.005){ctx.globalAlpha=1;return}
   ctx.beginPath();ctx.moveTo(e.p[0],e.p[1]);ctx.lineTo(e.q[0],e.q[1]);
   ctx.strokeStyle=flag?'#fde08a':'#60c9dd';
   ctx.lineWidth=.65+strength;ctx.stroke();ctx.globalAlpha=1;
@@ -206,6 +209,7 @@ function draw(){
 }
 function paint(){
   sampleFocus(performance.now());
+  if(clusterAnimating){const t=reducedMotion.matches?1:clamp((performance.now()-clusterStart)/400,0,1);clusterFade=clusterFrom+((clusterFilter<0?0:1)-clusterFrom)*t*t*(3-2*t);if(t===1){clusterAnimating=false;if(clusterFilter<0)rebuildClusters();}}
   const sum=clamp(weights.reduce((s,w)=>s+w,0),0,1),near=new Float32Array(TOTAL);
   for(let i=0;i<TOTAL;i++)if(weights[i]>.0001)for(const j of adjacency[i])near[j]+=weights[i];
   ctx.clearRect(0,0,W,H);const scene=getScene();drawn=[];
@@ -216,13 +220,15 @@ function paint(){
     if(f.kind==='edge'){drawEdge(f,sum);continue}
     const {poly,c,n}=f,selected=weights[c.i],neighbor=clamp(near[c.i],0,1),unrelated=clamp(sum-selected-neighbor,0,1);
     if(f.kind==='sensor'){
-      const alpha=1-.98*clamp(sum-selected,0,1);
+      const alpha=(1-.98*clamp(sum-selected,0,1))*(clusterSensors.has(c.i)?1:1-clusterFade);
       if(alpha>.08)drawn.push(f);
       if(alpha>.025)sensor(f,selected,alpha);
       continue;
     }
-    drawn.push(f);
-    ctx.globalAlpha=1-(marked(c) ? .20 : .87)*unrelated;
+    const clusterAlpha=clusterMembers.has(c.i)?1:1-clusterFade;
+    if(clusterAlpha<.025)continue;
+    if(clusterAlpha>.08)drawn.push(f);
+    ctx.globalAlpha=(1-(marked(c) ? .20 : .87)*unrelated)*clusterAlpha;
     ctx.beginPath();poly.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
     const shade=.76+.24*n[1]+.12*n[2];
     let base=over&&!won&&c.mine?[180,48,62]:c.flag?[190,140,50]:riskColor(c.i);
@@ -239,7 +245,7 @@ function paint(){
     ctx.globalAlpha=1;
   }
   if(!faces.length){ctx.fillStyle='#9aafc3';ctx.textAlign='center';ctx.font='15px system-ui';ctx.fillText('This layer is clear',W/2,H/2)}
-  if(transitioning)draw();
+  if(transitioning||clusterAnimating)draw();
 }
 function resize(){const r=cv.getBoundingClientRect();W=r.width||500;H=r.height||410;const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);scale=Math.min(W,H)/(N*1.62)*zoom;invalidateScene();draw()}
 function contains(f,x,y){
@@ -298,4 +304,5 @@ cv.addEventListener('wheel',e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.delt
 $('left').onclick=()=>turn(-Math.PI/4,0);$('right').onclick=()=>turn(Math.PI/4,0);$('up').onclick=()=>turn(0,Math.PI/4);$('down').onclick=()=>turn(0,-Math.PI/4);
 $('reset').onclick=()=>{yaw=.65;pitch=.48;setZoom(1)};
 $('layer').onchange=e=>{layer=Number(e.target.value);invalidateScene();clearFocus(true);draw()};
+$('cluster').onchange=e=>setCluster(Number(e.target.value));
 reset();resize();if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);
