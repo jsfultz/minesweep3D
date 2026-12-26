@@ -23,9 +23,9 @@ Each clue counts mines in its surrounding neighborhood (up to 26 cells, includin
 
 Each revealed numbered sensor connects to its uncleared neighbors with thin cyan lines. Manually flagged endpoints use gold lines. Hover focus gently isolates the selected sensor and brightens its edges over 400 ms (100 ms dwell; respects reduced-motion settings). Connections disappear as endpoints are cleared; newly revealed numbered sensors generate their own edges. Layer view shows only connections within the selected layer.
 
-## Deduction assistance
+## Local probability hints
 
-When hints are on, the solver uses only visible clue counts, the 26-neighbor adjacency and the public total of 10 mines. It ignores manual flags as evidence. It first applies sound constraint deductions, then counts consistent mine configurations using grouped variables and combinatorial weights. If the search budget is exhausted, tooltips show explicitly labeled estimates; these are never presented as certainty. No mines are automatically marked during play. Players must manually flag suspected or logically proven mines. Turning hints off hides probability tooltips. Probabilities may rise or fall as new clues appear.
+Each connected sensor reports its own mine count divided by its remaining uncleared neighbors. Manual flags remain in the denominator because they are guesses. The tooltip lists each sensor independently; no global constraint solving is used during gameplay. These are local risk estimates, not combined probabilities. No mines are automatically marked during play.
 
 ## Tests
 
