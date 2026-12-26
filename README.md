@@ -1,40 +1,38 @@
 # 3D Minesweeper
 
-A dependency-free browser prototype of Minesweeper in a rotatable 5×5×5 cube with 10 mines.
+A dependency-free browser game in a rotatable 10×10×10 cube with 80 mines.
 
 ## Run locally
 
-Clone this repository and open `index.html` in a modern browser. No build step or server is required.
+Open index.html in a modern browser. For the background solver, serve the directory over HTTP (for example, python -m http.server); opening directly from disk also works with a smaller main-thread solver budget if workers are unavailable.
 
 ## Controls
 
-- Drag to rotate the cube, or use the arrow buttons.
-- Click an uncleared cube to reveal it; right-click or select Flag mode to flag it.
-- Hover over an adaptive floating-number sensor to gently fade other clues and connections, highlight adjacent uncleared cells, and dim unrelated cubes. On touchscreens, tap a clue to toggle focus.
-- Hover over an uncleared brick for its mine probability; toggle Hints to enable/disable probability tooltips.
-- Use the layer selector to inspect interior cells.
-- Use New game to generate a fresh board.
+- Drag to rotate, or use the arrow buttons. Scroll or use +/− to zoom; Reset view restores the original camera.
+- Click to reveal; right-click or use Flag mode to manually mark suspected mines.
+- Hover over a floating teal sensor to gently fade other clues and connections, outline adjacent blocks, and dim unrelated cubes. Tap a sensor on touchscreens.
+- Toggle Heat map to show or hide combined clue risks. The neutral-blue blocks have no connected revealed clues; connected blocks range from muted cool blue through teal, yellow and orange to red. Colors show relative risk, not numeric percentages.
+- Inspect any of the ten horizontal layers with the layer selector.
+- New game starts a fresh board.
 
 ## Rules
 
-Each clue counts mines in its surrounding neighborhood (up to 26 cells, including diagonals). The first reveal and its neighbors are safe. Zero-count regions flood-clear automatically. Revealed numbered cells become minimal, camera-facing teal numbers; focused sensors display a thin illuminated ring. Reveal all 115 safe cells to win.
+Each clue counts mines in its surrounding neighborhood (up to 26 cells, including diagonals). The first reveal and all its neighbors are safe. Zero-count regions flood-clear automatically. Reveal all 920 safe cells to win. No mines are automatically marked during play.
 
 ## Sensor plexus
 
-Each revealed numbered sensor connects to its uncleared neighbors with thin cyan lines. Manually flagged endpoints use gold lines. Hover focus gently isolates the selected sensor and brightens its edges over 400 ms (100 ms dwell; respects reduced-motion settings). Connections disappear as endpoints are cleared; newly revealed numbered sensors generate their own edges. Layer view shows only connections within the selected layer.
+Revealed numbered clues use adaptive camera-facing teal numbers with a thin ring when focused. Thin cyan connections link each sensor to its uncleared neighbors; manually flagged endpoints use gold lines. Focus eases in and out over 400 ms with 100 ms dwell, respecting reduced-motion preferences. Connections disappear as endpoints clear. Layer view shows connections within the selected layer.
 
-## Local probability hints
+## Heat map
 
-Each connected sensor reports its own mine count divided by its remaining uncleared neighbors. Manual flags remain in the denominator because they are guesses. The tooltip lists each sensor independently; no global constraint solving is used during gameplay. These are local risk estimates, not combined probabilities. No mines are automatically marked during play.
+A global solver combines revealed clues and the total mine count using unit/subset deductions and weighted enumeration of equivalent groups. A worker uses a 75,000-node search budget and a 180 ms search deadline; bounded constraint fitting supplies approximate estimates if enumeration cannot complete. If workers are unavailable, a smaller budget is used on the main thread. The legend indicates approximate results. Flags are guesses, never assumed to be correct. The solver sees only revealed clues, adjacency and total mine count; it never sees hidden mine locations. Cells unconnected to clues stay neutral blue even when global information exists.
+
+Geometry, depth sorting and four-segment plexus connections are cached until the board, layer or camera changes. Rendering is coalesced into animation frames; changing focus, flags or risk colors does not rebuild geometry.
 
 ## Tests
 
-Run `node tests/deduction.test.cjs` to compare the solver with brute force and check randomized 3D boards.
+Run node tests/deduction.test.cjs and node tests/game.test.cjs to exercise the solver and game mechanics.
 
 ## Hosting
 
-For GitHub Pages, select Settings → Pages → Deploy from a branch, then choose `main` and `/ (root)`.
-
-## Status
-
-Initial prototype using Canvas 2D orthographic projection of a 3D board. Browser playtesting is recommended, particularly for overlapping cells and pointer selection.
+GitHub Pages: Settings → Pages → Deploy from a branch, then choose main and / (root). Version query strings on all scripts and the stylesheet prevent stale assets from mixing.
