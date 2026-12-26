@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),cv=$('board'),ctx=cv.getContext('2d');
 const N=5,M=10,TOTAL=N**3,idx=(x,y,z)=>x+N*y+N*N*z;
-let cells=[],started=false,over=false,won=false,mode='dig',yaw=.65,pitch=.48,layer=-1,faces=[],drawn=[],hover=-1,focus=-1,focusEnabled=true,hintsEnabled=true,W=500,H=410,scale=43,down=null,analysis=null;
+let cells=[],started=false,over=false,won=false,mode='dig',yaw=.65,pitch=.48,layer=-1,faces=[],drawn=[],hover=-1,focus=-1,focusEnabled=true,hintsEnabled=true,W=500,H=410,scale=43,down=null;
 const adjacency=Array.from({length:TOTAL},(_,i)=>{
   const x=i%N,y=Math.floor(i/N)%N,z=Math.floor(i/(N*N)),out=[];
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){
@@ -45,14 +45,10 @@ function queueFocus(target){
   cancelPending();pending=target;
   hoverTimer=setTimeout(()=>{const next=pending;cancelPending();if(hover===next&&!down&&focusEnabled&&!over)setFocus(next)},reducedMotion.matches?0:100);
 }
-function recompute(){
-  if(!started||over&&!won){analysis=null;return}
-  // Only visible clue numbers and public geometry enter the deduction engine.
-  analysis=solveMines(cells.map(c=>c.open?c.n:null),adjacency,M);
-}
+
 function reset(){
   cells=Array.from({length:TOTAL},(_,i)=>({i,x:i%N,y:Math.floor(i/N)%N,z:Math.floor(i/(N*N)),mine:false,open:false,flag:false,n:0}));
-  started=over=won=false;analysis=null;layer=-1;$('layer').value='-1';
+  started=over=won=false;layer=-1;$('layer').value='-1';
   setMode('dig');clearFocus(true);update();draw();
 }
 function seed(c){
@@ -72,7 +68,7 @@ function reveal(c){
     over=won=true;
     cells.forEach(v=>{if(v.mine)v.flag=true});
   }
-  recompute();
+  
 }
 function action(i,flag){
   if(i<0||over)return;
@@ -200,14 +196,29 @@ function contains(f,x,y){
 function hit(x,y,list=drawn){for(let i=list.length-1;i>=0;i--)if(contains(list[i],x,y))return list[i].c.i;return -1}
 function pos(e){const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 function hideTip(){$('prob-tip').hidden=true}
+// Local ratios only: never combine clues or treat speculative flags as facts.
+function localRisks(c){
+  return neighbors(c).filter(v=>v.open&&v.n>0).map(v=>{
+    const count=neighbors(v).filter(n=>!n.open).length;
+    return {sensor:v, mines:v.n, count, p:count?v.n/count:0};
+  });
+}
+const percent=p=>Number((100*p).toFixed(1))+'%';
 function showTip(c,x,y){
   const tip=$('prob-tip');if(!hintsEnabled||over||!c||c.open){hideTip();return}
-  const connected=neighbors(c).filter(v=>v.open&&v.n>0).length,p=analysis?.probabilities.get(c.i),proof=analysis?.proven.get(c.i);
+  const risks=localRisks(c),selected=risks.find(r=>r.sensor.i===focus);
+  const primary=selected||(risks.length===1?risks[0]:null);
   $('tip-coord').textContent='Block '+[c.x+1,c.y+1,c.z+1].join(' · ');
-  $('tip-prob').textContent=!started?'First reveal is safe':p===undefined?'Probability unavailable':proof===1?'100%':proof===0?'0%':p<.005?'<1%':p>.995?'>99%':Math.round(p*100)+'%';
-  $('tip-prob').style.color=proof===1?'#6ee7b7':proof===0?'#b3e9e7':'#e0f2fe';
-  $('tip-label').textContent=!started?'Mines are placed after your first reveal.':proof===1?'Mine probability · certain':proof===0?'Proven safe':p===undefined?'':analysis.exact?'Mine probability · exact':'Mine probability · estimate';
-  $('tip-sensors').textContent=started?connected+' connected sensor'+(connected===1?'':'s')+(c.flag?' · manual flag':''):'';
+  $('tip-prob').textContent=!started?'First reveal is safe':primary?percent(primary.p):risks.length?'Local sensor risks':'No connected sensors';
+  $('tip-prob').style.color='#e0f2fe';
+  $('tip-label').textContent=!started?'Mines are placed after your first reveal.':primary?(primary.mines+' of '+primary.count+' uncleared · local estimate'):risks.length?'Individual estimates, not combined':'No local estimate available';
+  const list=$('tip-sensors');list.replaceChildren();
+  for(const r of risks){
+    const row=document.createElement('div');
+    row.textContent='Sensor ['+[r.sensor.x+1,r.sensor.y+1,r.sensor.z+1].join(', ')+'] · '+r.mines+'/'+r.count+' · '+percent(r.p);
+    list.appendChild(row);
+  }
+  if(c.flag){const row=document.createElement('div');row.textContent='Manual flag (not assumed correct)';list.appendChild(row)}
   tip.hidden=false;
   const w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=clamp(x+15,4,Math.max(4,W-w-4))+'px';tip.style.top=clamp(y+15,4,Math.max(4,H-h-4))+'px';
@@ -245,7 +256,7 @@ $('dig').onclick=()=>setMode('dig');$('flag').onclick=()=>setMode('flag');$('new
 $('focus').classList.add('active');$('focus').onclick=()=>{focusEnabled=!focusEnabled;clearFocus();$('focus').classList.toggle('active',focusEnabled);$('focus').textContent=focusEnabled?'Focus on':'Focus off';$('focus').setAttribute('aria-pressed',String(focusEnabled));draw()};
 $('hints').classList.add('active');$('hints').onclick=()=>{
   hintsEnabled=!hintsEnabled;hideTip();
-  if(hintsEnabled&&(!over||won))recompute();
+  
   $('hints').classList.toggle('active',hintsEnabled);$('hints').textContent=hintsEnabled?'Hints on':'Hints off';$('hints').setAttribute('aria-pressed',String(hintsEnabled));update();draw();
 };
 function turn(a,b){yaw+=a;pitch+=b;clearFocus(true);draw()}
