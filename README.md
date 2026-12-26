@@ -11,7 +11,7 @@ Clone this repository and open `index.html` in a modern browser. No build step o
 - Drag to rotate the cube, or use the arrow buttons.
 - Click an uncleared cube to reveal it; right-click or select Flag mode to flag it.
 - Hover over an adaptive floating-number sensor to gently fade other clues and connections, highlight adjacent uncleared cells, and dim unrelated cubes. On touchscreens, tap a clue to toggle focus.
-- Hover over an uncleared brick for its mine probability; toggle Hints to enable/disable probabilities and automatic confirmations.
+- Hover over an uncleared brick for its mine probability; toggle Hints to enable/disable probability tooltips.
 - Use the layer selector to inspect interior cells.
 - Use New game to generate a fresh board.
 
@@ -21,11 +21,11 @@ Each clue counts mines in its surrounding neighborhood (up to 26 cells, includin
 
 ## Sensor plexus
 
-Each revealed numbered sensor connects to its uncleared neighbors with thin cyan lines. Manually flagged endpoints use gold lines; proven mines use green lines and checkmarks. Hover focus gently isolates the selected sensor and brightens its edges over 400 ms (100 ms dwell; respects reduced-motion settings). Connections disappear as endpoints are cleared; newly revealed numbered sensors generate their own edges. Layer view shows only connections within the selected layer.
+Each revealed numbered sensor connects to its uncleared neighbors with thin cyan lines. Manually flagged endpoints use gold lines. Hover focus gently isolates the selected sensor and brightens its edges over 400 ms (100 ms dwell; respects reduced-motion settings). Connections disappear as endpoints are cleared; newly revealed numbered sensors generate their own edges. Layer view shows only connections within the selected layer.
 
 ## Deduction assistance
 
-When hints are on, the solver uses only visible clue counts, the 26-neighbor adjacency and the public total of 10 mines. It ignores manual flags as evidence. It first applies sound constraint deductions, then counts consistent mine configurations using grouped variables and combinatorial weights. If the search budget is exhausted, tooltips show explicitly labeled estimates; these never cause automatic confirmation. Green checkmarks identify proven mines and prevent accidental reveals. Manual flags remain independent; turning hints off restores traditional unassisted play. Probabilities may rise or fall as new clues appear.
+When hints are on, the solver uses only visible clue counts, the 26-neighbor adjacency and the public total of 10 mines. It ignores manual flags as evidence. It first applies sound constraint deductions, then counts consistent mine configurations using grouped variables and combinatorial weights. If the search budget is exhausted, tooltips show explicitly labeled estimates; these are never presented as certainty. No mines are automatically marked during play. Players must manually flag suspected or logically proven mines. Turning hints off hides probability tooltips. Probabilities may rise or fall as new clues appear.
 
 ## Tests
 
