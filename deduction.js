@@ -1,7 +1,9 @@
 // Constraint solver for the visible board. No hidden mine locations are inputs.
 (function(root){
   'use strict';
-  function solve(visible, adjacency, totalMines, maxNodes=150000){
+  function solve(visible, adjacency, totalMines, maxNodes=150000, maxMillis=Infinity){
+    const deadline=Date.now()+maxMillis;
+    let comparisons=0;
     const known=new Map(), unknown=[];
     visible.forEach((n,i)=>{if(n===null)unknown.push(i)});
     const original=visible.flatMap((n,i)=>n===null?[]:[{ids:adjacency[i].filter(j=>visible[j]===null),k:n}]);
@@ -13,7 +15,7 @@
     };
     // Sound unit and subset deductions. Flags are deliberately not constraints.
     let work=original.slice(), change=true;
-    for(let pass=0; change&&pass<140;pass++){
+    for(let pass=0; change&&pass<140&&Date.now()<deadline;pass++){
       change=false;const unique=new Map();
       for(const c of work){
         const d=normalize(c);
@@ -31,8 +33,8 @@
       // Add differences A\B when B is a subset of A; bound auxiliary constraints.
       const base=work.slice();
       const sets=base.map(c=>new Set(c.ids));
-      for(let a=0;a<base.length&&unique.size<400;a++){
-        for(let b=0;b<base.length&&unique.size<400;b++){
+      for(let a=0;a<base.length&&unique.size<400&&Date.now()<deadline&&comparisons<35000;a++){
+        for(let b=0;b<base.length&&unique.size<400&&comparisons++<35000;b++){
           if(a===b||base[b].ids.length>=base[a].ids.length||!base[b].ids.every(i=>sets[a].has(i)))continue;
           const d={ids:base[a].ids.filter(i=>!sets[b].has(i)),k:base[a].k-base[b].k};
           if(d.k<0||d.k>d.ids.length)return null;
@@ -61,13 +63,12 @@
       byKey.get(key).ids.push(i);
     }
     const groups=[...byKey.values()].sort((a,b)=>b.js.length-a.js.length||a.ids.length-b.ids.length);
-    const choose=(n,k)=>{if(k<0||k>n)return 0;let v=1;for(let i=1;i<=Math.min(k,n-k);i++)v=v*(n-i+1)/i;return v};
     const need=constraints.map(c=>c.k),left=constraints.map(c=>c.ids.length);
-    const counts=groups.map(g=>Array.from({length:g.ids.length+1},(_,k)=>choose(g.ids.length,k)));
+    const counts=groups.map(g=>{const n=g.ids.length,a=[1];for(let k=1;k<=Math.min(n,totalMines);k++)a.push(a[k-1]*(n-k+1)/k);return a});
     const values=new Array(groups.length), sums=groups.map(()=>0),mins=groups.map(g=>g.ids.length),maxs=groups.map(()=>0);
     let weightTotal=0,nodes=0,aborted=false;
     function visit(depth,weight){
-      if(++nodes>maxNodes){aborted=true;return}
+      if(++nodes>maxNodes||(nodes%128===1&&Date.now()>=deadline)){aborted=true;return}
       if(depth===groups.length){
         if(need.some(k=>k!==0))return;
         weightTotal+=weight;
@@ -101,7 +102,7 @@
     // Bounded fallback: constraint-fitting estimates, never a source of proofs.
     const prior=(totalMines-[...known.values()].reduce((s,n)=>s+n,0))/unresolved.length;
     for(const i of unresolved)probabilities.set(i,prior);
-    for(let iter=0;iter<32;iter++)for(const {ids,k} of constraints){
+    for(let iter=0;iter<24;iter++)for(const {ids,k} of constraints){
       const sum=ids.reduce((s,i)=>s+probabilities.get(i),0),delta=k-sum;
       const room=delta>=0?ids.length-sum:sum;
       if(room>1e-10)for(const i of ids){
