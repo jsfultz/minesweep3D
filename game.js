@@ -1,16 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id),cv=$('board'),ctx=cv.getContext('2d');
-const N=10,M=80,TOTAL=N**3,idx=(x,y,z)=>x+N*y+N*N*z;
+const N=10,idx=(x,y,z)=>x+N*y+N*N*z; let M=80,TOTAL=1000,mission='freighter',blueprint=[],adjacency=[],pods=[],intro=0;
+function buildBlueprint(){blueprint=[];for(let z=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(mission==='classic'||(z>=1&&z<=7&&x>=3&&x<=6&&y>=3&&y<=5)||(z>=8&&x>=4&&x<=5&&y===4)||(z>=2&&z<=5&&x>=1&&x<=8&&y===3)||(z<=1&&(x===2||x===7)&&y>=3&&y<=4))blueprint.push({x,y,z});}TOTAL=blueprint.length;M=mission==='classic'?80:Math.round(TOTAL*.08);const lookup=new Map(blueprint.map((p,i)=>[idx(p.x,p.y,p.z),i]));adjacency=blueprint.map(({x,y,z})=>{const out=[];for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){if(!a&&!b&&!c)continue;const j=x+a,k=y+b,l=z+c;if(j>=0&&j<N&&k>=0&&k<N&&l>=0&&l<N){const id=lookup.get(idx(j,k,l));if(id!==undefined)out.push(id)}}return out});}
 let cells=[],started=false,over=false,won=false,mode='dig',yaw=.65,pitch=.48,layer=-1,faces=[],drawn=[],hover=-1,focus=-1,focusEnabled=true,heatEnabled=true,W=500,H=410,scale=43,down=null,zoom=1;
-const adjacency=Array.from({length:TOTAL},(_,i)=>{
-  const x=i%N,y=Math.floor(i/N)%N,z=Math.floor(i/(N*N)),out=[];
-  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){
-    if(!a&&!b&&!c)continue;
-    const j=x+a,k=y+b,l=z+c;
-    if(j>=0&&j<N&&k>=0&&k<N&&l>=0&&l<N)out.push(idx(j,k,l));
-  }
-  return out;
-});
 const neighbors=c=>adjacency[c.i].map(i=>cells[i]);
 const marked=c=>c.flag;
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
@@ -50,7 +42,7 @@ let clusterFilter=-1,clusterMembers=new Set(),clusterSensors=new Set(),clusterFa
 function rebuildClusters(){clusterMembers=new Set();clusterSensors=new Set();if(clusterFilter<0)return;for(const c of cells){if(!c.open||c.mine||!c.n||!(clusterFilter===8?c.n>=8:c.n===clusterFilter))continue;clusterSensors.add(c.i);for(const j of adjacency[c.i])if(!cells[j].open)clusterMembers.add(j)}}
 function setCluster(value){if(value>=0){clusterFilter=value;rebuildClusters()}else clusterFilter=-1;clusterFrom=clusterFade;clusterStart=performance.now();clusterAnimating=true;clearFocus(true);draw()}
 function reset(){
-  cells=Array.from({length:TOTAL},(_,i)=>({i,x:i%N,y:Math.floor(i/N)%N,z:Math.floor(i/(N*N)),mine:false,open:false,flag:false,n:0}));
+  mission=$('mission').value;buildBlueprint();weights=new Float32Array(TOTAL);from=weights.slice();pods=[];intro=mission==='freighter'&&!reducedMotion.matches?performance.now()+6000:0;$('skip-intro').hidden=!intro;cells=blueprint.map((p,i)=>({i,...p,mine:false,open:false,flag:false,n:0}));
   started=over=won=false;layer=-1;clusterFilter=-1;clusterFade=0;clusterAnimating=false;$('cluster').value='-1';rebuildClusters();invalidateScene();refreshHeat();$('layer').value='-1';
   setMode('dig');clearFocus(true);update();draw();
 }
@@ -65,7 +57,7 @@ function reveal(c){
   if(c.mine){c.open=true;over=true;return}
   const q=[c];while(q.length){
     const v=q.pop();if(v.open||marked(v)||v.mine)continue;
-    v.open=true;if(v.n===0)q.push(...neighbors(v));
+    v.open=true;if(mission==='freighter'&&!reducedMotion.matches)pods.push({c:v,start:performance.now()+Math.min(pods.length,24)*45});if(v.n===0)q.push(...neighbors(v));
   }
   if(cells.filter(v=>v.open&&!v.mine).length===TOTAL-M){
     over=won=true;
@@ -74,7 +66,7 @@ function reveal(c){
   
 }
 function action(i,flag){
-  if(i<0||over)return;
+  if(i<0||over||intro)return;
   const c=cells[i];
   if(flag){if(c.open)return;c.flag=!c.flag}
   else {if(c.open||c.flag)return;reveal(c);rebuildClusters();invalidateScene();refreshHeat()}
@@ -83,8 +75,8 @@ function action(i,flag){
 }
 function update(){
   const count=cells.filter(marked).length;
-  $('stats').textContent='Mines left: '+(M-count)+'   |   Cleared: '+cells.filter(v=>v.open&&!v.mine).length+'/'+(TOTAL-M)+'   |   Board: '+N+'³';
-  $('status').textContent=won?'Victory! All safe cells cleared.':over?'Mine hit! Start a new game.':started?'Find the remaining safe cells.':'Select any block to begin';
+  $('stats').textContent='Mines left: '+(M-count)+'   |   Rescued: '+cells.filter(v=>v.open&&!v.mine).length+'/'+(TOTAL-M)+'   |   '+(mission==='classic'?'Classic cube':'Cargo freighter');
+  $('status').textContent=won?'Mission complete! All safe modules rescued.':over?'Sabotage device detonated. Restart mission.':intro?'Incoming hostile vessel…':started?'Evacuate remaining safe modules.':'Select a module to begin evacuation';
   $('status').style.color=over&&!won?'#fca5a5':'';
 }
 function setMode(m){mode=m;$('dig').classList.toggle('active',m==='dig');$('flag').classList.toggle('active',m==='flag')}
@@ -245,8 +237,21 @@ function paint(){
     ctx.globalAlpha=1;
   }
   if(!faces.length){ctx.fillStyle='#9aafc3';ctx.textAlign='center';ctx.font='15px system-ui';ctx.fillText('This layer is clear',W/2,H/2)}
-  if(transitioning||clusterAnimating)draw();
+  paintMissionEffects();if(transitioning||clusterAnimating||pods.length||intro)draw();
 }
+function paintMissionEffects(){
+ const now=performance.now();
+ pods=pods.filter(p=>now-p.start<1200);
+ for(const p of pods){if(layer>=0&&p.c.y!==layer)continue;const t=clamp((now-p.start)/1200,0,1),[x,y]=project([p.c.x-center,p.c.y-center,p.c.z-center]),dy=H*1.2*t*t;
+ ctx.globalAlpha=1-t;ctx.fillStyle='#5eead4';ctx.beginPath();ctx.moveTo(x-scale*.15,y-dy+scale*.35);ctx.lineTo(x,y-dy+scale*(.6+t));ctx.lineTo(x+scale*.15,y-dy+scale*.35);ctx.fill();
+ for(const d of defs){const n=rotate(d.n);if(n[2]<=0)continue;const poly=d.a.map(a=>project(a.map((v,i)=>[p.c.x-center,p.c.y-center,p.c.z-center][i]+v*.465)));ctx.beginPath();poly.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]-dy):ctx.moveTo(q[0],q[1]-dy));ctx.closePath();ctx.fillStyle=n[1]>.3?'#83afbe':'#48798e';ctx.fill();ctx.strokeStyle='#182e3b';ctx.stroke()}ctx.globalAlpha=1;
+ }
+ if(intro){const t=1-(intro-now)/6000;if(t>=1){endIntro();return}const x=W*(-.15+1.3*t),y=H*.13;
+ ctx.fillStyle='#78536c';ctx.strokeStyle='#bd7887';ctx.beginPath();ctx.moveTo(x-45,y-12);ctx.lineTo(x,y-22);ctx.lineTo(x+45,y-12);ctx.lineTo(x+22,y+12);ctx.lineTo(x-22,y+12);ctx.closePath();ctx.fill();ctx.stroke();
+ for(let i=0;i<7;i++){const a=t*3-i*.14;if(a<0||a>1)continue;ctx.globalAlpha=1-a;ctx.fillStyle='#e18c82';ctx.beginPath();ctx.arc(x-i*12,y+20+a*H*.4,4,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+ }
+}
+function endIntro(){intro=0;$('skip-intro').hidden=true;update();draw()}
 function resize(){const r=cv.getBoundingClientRect();W=r.width||500;H=r.height||410;const dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);scale=Math.min(W,H)/(N*1.62)*zoom;invalidateScene();draw()}
 function contains(f,x,y){
   if(f.kind==='sensor')return Math.hypot(x-f.x,y-f.y)<=f.r;
@@ -305,4 +310,5 @@ $('left').onclick=()=>turn(-Math.PI/4,0);$('right').onclick=()=>turn(Math.PI/4,0
 $('reset').onclick=()=>{yaw=.65;pitch=.48;setZoom(1)};
 $('layer').onchange=e=>{layer=Number(e.target.value);invalidateScene();clearFocus(true);draw()};
 $('cluster').onchange=e=>setCluster(Number(e.target.value));
+$('mission').onchange=reset;$('skip-intro').onclick=endIntro;
 reset();resize();if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);
