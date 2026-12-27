@@ -86,7 +86,7 @@ function project(p){const v=rotate(p);return [W/2+v[0]*scale,H/2-v[1]*scale,v[2]
 const defs=[];for(let axis=0;axis<3;axis++)for(let sign of [-1,1]){const n=[0,0,0];n[axis]=sign;const a=[[-1,-1],[1,-1],[1,1],[-1,1]].map(pair=>{const p=[0,0,0];p[axis]=sign;p[(axis+1)%3]=pair[0];p[(axis+2)%3]=pair[1];return p});defs.push({n,a})}
 const sensorColors=['','#78a8b1','#83b4bc','#90c2c9','#a0d1d6','#afe0e3','#bfecee','#d0f5f4','#e2fffa'];
 const center=(N-1)/2;
-let sceneCache=null;
+let sceneCache=null,structureEnabled=true;
 function invalidateScene(){sceneCache=null}
 function geometry(centers){
   const out=[];
@@ -129,6 +129,7 @@ function getScene(){
   const centers=cells.map(c=>project([c.x-center,c.y-center,c.z-center]));
   faces=geometry(centers);
   const edges=[];
+  for(const c of cells){if(layer>=0&&c.y!==layer)continue;for(const j of adjacency[c.i]){if(j<=c.i)continue;const v=cells[j];if(layer>=0&&v.y!==layer)continue;if(Math.abs(c.x-v.x)+Math.abs(c.y-v.y)+Math.abs(c.z-v.z)!==1)continue;if(!(c.open&&!c.mine)&&!(v.open&&!v.mine))continue;const a=centers[c.i],b=centers[j];for(let k=0;k<4;k++){const p=a.map((x,i)=>x+(b[i]-x)*k/4),q=a.map((x,i)=>x+(b[i]-x)*(k+1)/4);edges.push({kind:'structure',p,q,z:(p[2]+q[2])/2,source:c.i,target:j})}}}
   if(!over||won)for(const c of cells){
     if(!c.open||c.mine||!c.n||(layer>=0&&c.y!==layer))continue;
     const a=centers[c.i];
@@ -209,6 +210,7 @@ function paint(){
   const adj=clue?neighbors(clue):[];
   $('detail').textContent=clue?clue.n+' adjacent mines · '+adj.filter(c=>!c.open&&!marked(c)).length+' unmarked':over?'':focusEnabled?'Hover over a sensor to isolate its network.':'Focus mode is off.';
   for(const f of scene){
+    if(f.kind==='structure'){if(structureEnabled){const related=clusterMembers.has(f.source)||clusterMembers.has(f.target)||clusterSensors.has(f.source)||clusterSensors.has(f.target);ctx.globalAlpha=.23*(related?1:1-clusterFade)*(1-.75*sum);ctx.strokeStyle='#7198aa';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(f.p[0],f.p[1]);ctx.lineTo(f.q[0],f.q[1]);ctx.stroke();ctx.globalAlpha=1}continue}
     if(f.kind==='edge'){drawEdge(f,sum);continue}
     const {poly,c,n}=f,selected=weights[c.i],neighbor=clamp(near[c.i],0,1),unrelated=clamp(sum-selected-neighbor,0,1);
     if(f.kind==='sensor'){
@@ -310,5 +312,6 @@ $('left').onclick=()=>turn(-Math.PI/4,0);$('right').onclick=()=>turn(Math.PI/4,0
 $('reset').onclick=()=>{yaw=.65;pitch=.48;setZoom(1)};
 $('layer').onchange=e=>{layer=Number(e.target.value);invalidateScene();clearFocus(true);draw()};
 $('cluster').onchange=e=>setCluster(Number(e.target.value));
+$('structure').onclick=()=>{structureEnabled=!structureEnabled;$('structure').textContent=structureEnabled?'Structure on':'Structure off';$('structure').classList.toggle('active',structureEnabled);$('structure').setAttribute('aria-pressed',String(structureEnabled));draw()};$('structure').classList.add('active');
 $('mission').onchange=reset;$('skip-intro').onclick=endIntro;
 reset();resize();if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);
